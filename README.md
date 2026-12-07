@@ -159,4 +159,4 @@ Build **fails** if any metric drops below threshold:
 
 ---
 
-*Built by Som Raj — AI Platform Engineer | LLMOps | Azure DevOps | LangGraph*
+*Built by Devesh — AI Platform Engineer | LLMOps | Azure DevOps | LangGraph*
