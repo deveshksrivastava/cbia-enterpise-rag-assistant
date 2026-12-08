@@ -6,50 +6,119 @@ This single file contains ALL diagrams and an end-to-end explanation.
 
 ## 1. High-Level System Architecture
 
+Read top to bottom: who calls it, what protects it, what thinks, what it reads, what watches it.
+
 ```mermaid
-graph TB
-    subgraph Clients
-        UI[Streamlit UI<br/>app/streamlit_app.py]
-        API_CLIENT[HTTP Client / curl]
+flowchart TB
+    classDef client fill:#E3F2FD,stroke:#1565C0,color:#0D2A4D
+    classDef guard  fill:#FFEBEE,stroke:#C62828,color:#4A0F0F
+    classDef core   fill:#EDE7F6,stroke:#4527A0,color:#1E1048
+    classDef llm    fill:#E8F5E9,stroke:#2E7D32,color:#0F3313
+    classDef data   fill:#FFF8E1,stroke:#F9A825,color:#4D3600
+    classDef ops    fill:#ECEFF1,stroke:#455A64,color:#1C2A31
+
+    subgraph L1["1 - Clients"]
+        direction LR
+        UI["Streamlit UI<br/>runs the graph in-process"]:::client
+        CURL["HTTP client / curl"]:::client
     end
 
-    subgraph API_Layer["API Layer (FastAPI)"]
-        MAIN[src/main.py<br/>/ask, /health]
-        GUARD_IN[Guardrails<br/>validate_input]
-        GUARD_OUT[Guardrails<br/>validate_output]
+    subgraph L2["2 - API layer (FastAPI)"]
+        direction LR
+        API["/ask  /ingest  /health"]:::client
+        GIN["Input guardrails<br/>injection and length"]:::guard
+        GOUT["Output guardrails<br/>redaction"]:::guard
     end
 
-    subgraph RAG_Core["Adaptive + Corrective RAG (LangGraph)"]
-        GRAPH[src/rag/graph.py<br/>Compiled StateGraph]
+    subgraph L3["3 - Orchestration (LangGraph)"]
+        direction LR
+        ROUTER["Adaptive router"]:::core
+        CGRADE["Corrective grader"]:::core
+        GEN["Generate"]:::core
+        VGRADE["Hallucination and<br/>answer graders"]:::core
     end
 
-    subgraph LLM_Layer["LLM / Embeddings"]
-        FACTORY[src/llm/factory.py<br/>Azure OpenAI → OpenAI fallback]
+    subgraph L4["4 - Models"]
+        direction LR
+        AOAI["Azure OpenAI<br/>chat + text-embedding-3-large"]:::llm
+        OAI["OpenAI fallback<br/>if no Azure key"]:::llm
     end
 
-    subgraph Data_Layer["Knowledge & Tools"]
-        VS[(FAISS Vector Store)]
-        WEB[Tavily Web Search]
-        DOCS[PDFs in ./data]
+    subgraph L5["5 - Knowledge sources"]
+        direction LR
+        FAISS[("FAISS index")]:::data
+        PDF["PDFs in data/"]:::data
+        TAV["Tavily web search"]:::data
     end
 
-    subgraph Ops["LLMOps & Observability"]
-        TRACE[LangSmith Tracing]
-        USAGE[UsageTracker<br/>tokens + cost]
-        RAGAS[RAGAS Eval Gate<br/>run_ragas_eval.py]
+    subgraph L6["6 - LLMOps"]
+        direction LR
+        LS["LangSmith tracing"]:::ops
+        RAGAS["RAGAS CI gate"]:::ops
     end
 
-    UI --> MAIN
-    API_CLIENT --> MAIN
-    MAIN --> GUARD_IN --> GRAPH --> GUARD_OUT --> MAIN
-    GRAPH --> FACTORY
-    GRAPH --> VS
-    GRAPH --> WEB
-    DOCS -.ingestion.-> VS
-    FACTORY --> TRACE
-    MAIN --> USAGE
-    GRAPH -.tested by.-> RAGAS
+    UI --> GIN
+    CURL --> API --> GIN
+    GIN --> ROUTER
+    ROUTER --> FAISS
+    ROUTER --> TAV
+    FAISS --> CGRADE
+    CGRADE --> GEN
+    TAV --> GEN
+    GEN --> VGRADE --> GOUT --> API
+
+    ROUTER -.-> AOAI
+    CGRADE -.-> AOAI
+    GEN -.-> AOAI
+    VGRADE -.-> AOAI
+    AOAI -.-> OAI
+
+    PDF -- "POST /ingest" --> FAISS
+    AOAI -.-> LS
+    VGRADE -.-> RAGAS
 ```
+
+Solid arrows are the request path. Dotted arrows are support calls (model use, tracing, testing).
+
+---
+
+## 1b. Request Flow (the diagram to read first)
+
+```mermaid
+flowchart TD
+    classDef step  fill:#EDE7F6,stroke:#4527A0,color:#1E1048
+    classDef guard fill:#FFEBEE,stroke:#C62828,color:#4A0F0F
+    classDef src   fill:#FFF8E1,stroke:#F9A825,color:#4D3600
+    classDef ok    fill:#E8F5E9,stroke:#2E7D32,color:#0F3313
+    classDef bad   fill:#FCE4EC,stroke:#AD1457,color:#4A0A25
+
+    Q([User question]) --> GI{"Input guardrails<br/>safe and under 4000 chars?"}:::guard
+    GI -- "blocked" --> ERR([Error returned]):::bad
+    GI -- "passed" --> R{"Adaptive router<br/>where is the answer?"}:::step
+
+    R -- "internal documents" --> RET["Retrieve<br/>FAISS top-k chunks"]:::src
+    R -- "current or general" --> WEB["Web search<br/>Tavily"]:::src
+
+    RET --> GD{"Corrective grader<br/>any relevant chunks?"}:::step
+    GD -- "none" --> WEB
+    GD -- "yes, keep only relevant" --> GEN
+    WEB --> GEN["Generate answer<br/>from context only"]:::step
+
+    GEN --> GG{"Hallucination check<br/>grounded in context?"}:::step
+    GG -- "no, retry" --> GEN
+    GG -- "yes" --> AQ{"Answer check<br/>does it answer the question?"}:::step
+    AQ -- "no" --> WEB
+    AQ -- "yes" --> GO["Output guardrails<br/>redact"]:::guard
+    GG -. "retries reached 2" .-> GO
+    AQ -. "retries reached 2" .-> GO
+
+    GO --> OUT([Answer + sources]):::ok
+```
+
+How to read it:
+- **Purple diamonds** are LLM decisions. **Yellow boxes** are where information comes from. **Red** is safety.
+- The two loops (back to Generate, back to Web search) are the self-correcting part.
+- Dotted lines show the retry cap (`MAX_RETRIES = 2`): after that the answer is returned as is.
 
 ---
 
