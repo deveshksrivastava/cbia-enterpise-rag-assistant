@@ -77,8 +77,8 @@ enterprise-rag-assistant/
 
 ### 1. Setup
 ```bash
-git clone https://github.com/somraj0611/enterprise-rag-assistant.git
-cd enterprise-rag-assistant
+git clone https://github.com/deveshksrivastava/enterpise-rag-assistant.git
+cd enterpise-rag-assistant
 
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
