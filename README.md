@@ -7,34 +7,9 @@
 
 ## Architecture
 
-```
-User query
-    │
-    ▼
-Guardrails (input validation / prompt-injection block)
-    │
-    ▼
-Adaptive Router (LLM) ──► vectorstore ──► FAISS retrieval ──┐
-    │                                                        │
-    └──────────────────► web search (Tavily) ────────────────┤
-                                                             ▼
-                                               Corrective Grader
-                                           (filter irrelevant chunks)
-                                                    │ no relevant docs → web search
-                                                    ▼
-                                                Generate (Azure OpenAI GPT-4o)
-                                                    │
-                                               Hallucination Grader
-                                               Answer Quality Grader
-                                                    │ not grounded → retry generate
-                                                    │ not useful   → retry web search
-                                                    ▼
-                                              Final Answer
-                                                    │
-                                          Guardrails (output)
-                                                    │
-                                               Response + Sources
-```
+![Production architecture](docs/architecture.svg)
+
+> Solid arrows = primary flow · dashed = fallback / retry / telemetry (retries capped at 2). PNG export: [`docs/architecture.png`](docs/architecture.png).
 
 **Azure Services:** Azure OpenAI (GPT-4o + text-embedding-3-large)
 
