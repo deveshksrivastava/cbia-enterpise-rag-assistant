@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import streamlit as st
 from src.rag.graph import answer_question
 from src.guardrails.validators import validate_input
-from src.observability.tracing import init_tracing
+from src.observability.tracing import init_tracing, UsageTracker
 
 init_tracing()
 
@@ -34,9 +34,15 @@ if q:
         st.error(f"Blocked: {msg}")
     else:
         with st.spinner("Routing → retrieving → grading → generating…"):
-            res = answer_question(q)
+            tracker = UsageTracker()
+            res = answer_question(q, callbacks=[tracker])
         st.markdown("### Answer")
         st.write(res["answer"])
+        u = tracker.summary()
+        st.caption(
+            f"{u['llm_calls']} OpenAI calls · {u['total_tokens']} tokens · "
+            f"~${u['estimated_cost_usd']} · LangSmith run {res['langsmith_run_id']}"
+        )
         with st.expander(f"Retrieved sources ({len(res['sources'])} chunks)"):
             for i, s in enumerate(res["sources"], 1):
                 st.markdown(f"**Source {i}**")
