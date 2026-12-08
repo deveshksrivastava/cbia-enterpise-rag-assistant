@@ -59,7 +59,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 cp .env.example .env
-# Fill in your Azure OpenAI endpoint, API key, and Tavily key
+# Fill in your Azure OpenAI endpoint, API key, Tavily key, and LangSmith key (LANGCHAIN_API_KEY)
 ```
 
 ### 2. Add Documents
@@ -104,8 +104,18 @@ Defaults (override via env vars): `LOCATION=uksouth`, `RESOURCE_GROUP=rg-enterpr
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/health` | GET | Health check |
-| `/ask` | POST | `{"question": "..."}` → answer + sources |
+| `/ask` | POST | `{"question": "..."}` → answer + sources + `usage` + `langsmith_run_id` |
 | `/ingest` | POST | Re-embed all PDFs in `data/` |
+
+---
+
+## Observability (LangSmith)
+
+Every graph run is traced in [LangSmith](https://smith.langchain.com): router, retrieval, each grader call, generation, and every OpenAI call with its tokens and latency. Set `LANGCHAIN_API_KEY` (and optionally `LANGCHAIN_PROJECT`, default `enterprise-rag-assistant`) in `.env` to turn it on.
+
+- Each request is named `enterprise-rag`, tagged `rag`, and returned as `langsmith_run_id` in the `/ask` response. Search for that id in your LangSmith project to open the trace.
+- `/ask` also returns a `usage` summary (`total_tokens`, `estimated_cost_usd`, `llm_calls`), and the API logs one `rag.telemetry` line per OpenAI call. The Streamlit UI shows the same figures under each answer.
+- The cost is a rough GPT-4o estimate, and embedding calls are not counted.
 
 ---
 

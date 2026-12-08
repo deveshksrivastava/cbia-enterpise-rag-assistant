@@ -1,9 +1,12 @@
+import logging
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from src.observability.tracing import init_tracing, UsageTracker
 from src.guardrails.validators import validate_input, validate_output
 from src.rag.graph import answer_question
 
+logging.basicConfig(level=logging.INFO)
 init_tracing()
 app = FastAPI(title="Enterprise RAG Assistant", version="1.0.0")
 
@@ -24,7 +27,7 @@ def ask(q: Query):
         raise HTTPException(status_code=400, detail=msg)
 
     tracker = UsageTracker()
-    result  = answer_question(q.question)
+    result  = answer_question(q.question, callbacks=[tracker])
     result["answer"] = validate_output(result["answer"])
     result["usage"]  = tracker.summary()
     return result

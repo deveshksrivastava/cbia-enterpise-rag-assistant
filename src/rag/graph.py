@@ -1,3 +1,5 @@
+import uuid
+
 from langgraph.graph import StateGraph, START, END
 from src.rag.state import GraphState
 from src.rag.router import build_router
@@ -68,8 +70,23 @@ def build_graph():
 rag_app = build_graph()
 
 
-def answer_question(question: str) -> dict:
+def answer_question(question: str, callbacks: list | None = None) -> dict:
+    """Run the graph. Pass callbacks (e.g. a UsageTracker) to capture OpenAI telemetry.
+
+    The returned `langsmith_run_id` is the root LangSmith run for this request.
+    """
+    run_id = uuid.uuid4()
     result = rag_app.invoke(
-        {"question": question, "documents": [], "generation": "", "retries": 0}
+        {"question": question, "documents": [], "generation": "", "retries": 0},
+        config={
+            "callbacks": callbacks or [],
+            "run_name": "enterprise-rag",
+            "run_id": run_id,
+            "tags": ["rag"],
+        },
     )
-    return {"answer": result["generation"], "sources": result["documents"]}
+    return {
+        "answer": result["generation"],
+        "sources": result["documents"],
+        "langsmith_run_id": str(run_id),
+    }
