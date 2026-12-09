@@ -12,6 +12,7 @@ venv/
 env/
 build/
 dist/
+claude.md
 
 # Tests / tooling caches
 .pytest_cache/

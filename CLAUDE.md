@@ -38,7 +38,7 @@ Surrounding layers:
 - `src/main.py` (`/ask`): `validate_input` → `answer_question` → `validate_output` → usage summary. The Streamlit app does the same pipeline in-process. Guardrails are regex and length checks only (`TOXIC_WORDS` is an empty placeholder).
 - `src/llm/factory.py`: `get_llm` / `get_embeddings` use Azure OpenAI if `AZURE_OPENAI_API_KEY` is set, and otherwise fall back to plain OpenAI (`OPENAI_API_KEY`). All config comes from `src/config.py` (pydantic-settings, reads `.env`).
 - `src/ingestion/loader.py`: `PyPDFDirectoryLoader` → recursive chunking (1000/200) → FAISS, persisted at `VECTOR_STORE_PATH`. `load_vector_store` builds the index on first use if the directory is missing, and loads it with `allow_dangerous_deserialization=True`. After adding or changing PDFs, call `POST /ingest` or delete the index directory, because an existing index is never rebuilt automatically. `/ingest` also calls `reset_retriever()` in `src/rag/nodes.py`, which clears the cached retriever so the running API serves the new index without a restart.
-- `src/observability/tracing.py`: `init_tracing` sets the LangSmith env vars. `UsageTracker` exists, but nothing calls `record()` yet, so `/ask` reports zero tokens and cost.
+- `src/observability/tracing.py`: `init_tracing` sets the LangSmith env vars. `UsageTracker` is a LangChain callback handler: `/ask` and the Streamlit app pass it to `answer_question(question, callbacks=[tracker])`, which logs one `rag.telemetry` line per OpenAI call and fills the `usage` summary (tokens, ~cost, call count). `answer_question` also returns `langsmith_run_id`, the root LangSmith run for the request. Embedding calls are not counted.
 
 ## Azure infrastructure (Azure OpenAI)
 
